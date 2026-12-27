@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tigersoft-handover-v15';
+const CACHE_NAME = 'tigersoft-handover-v16';
 const CORE = [
   './',
   './index.html',

@@ -135,7 +135,8 @@
   .pill.active{background:var(--navy);color:#fff}
   .notice{padding:12px 14px;border-radius:12px;background:#eef6ff;color:#234d77;border:1px solid #cfe2f7;font-size:13px}
   .sig-wrap{border:1px dashed #aeb7c3;border-radius:14px;background:#fff;padding:8px}
-  canvas.signature{width:100%;height:160px;display:block;background:#fff;border-radius:10px;touch-action:none}
+  canvas.signature{width:100%;height:160px;display:block;background:#fff;border-radius:10px;touch-action:auto}
+  canvas.signature.unlocked{touch-action:none;background:#fffdf2;outline:2px solid var(--navy)}
   .split{display:grid;grid-template-columns:1fr;gap:14px}
   .a4-scroll{overflow:auto;padding:4px}
   .a4{
@@ -507,14 +508,14 @@
                 <div class="field"><label class="label">ชื่อ</label><input id="senderName" class="input"></div>
                 <div class="field"><label class="label">ตำแหน่ง</label><input id="senderPosition" class="input" value="ช่างเทคนิค / ตัวแทนบริษัท"></div>
                 <div class="sig-wrap"><canvas id="senderSig" class="signature"></canvas></div>
-                <div class="toolbar" style="margin-top:8px"><button class="btn btn-ghost btn-sm" onclick="clearSignature('sender')">ล้างลายเซ็น</button></div>
+                <div class="toolbar" style="margin-top:8px"><button type="button" class="btn btn-primary btn-sm" id="senderSigLock" onclick="toggleSignature('sender')">✍️ เซ็น</button><button type="button" class="btn btn-ghost btn-sm" onclick="undoSignature('sender')">↶ ย้อนกลับ</button><button class="btn btn-ghost btn-sm" onclick="clearSignature('sender')">ล้างลายเซ็น</button></div>
               </div>
               <div>
                 <h3>ผู้รับมอบงาน</h3>
                 <div class="field"><label class="label">ชื่อ</label><input id="receiverName" class="input"></div>
                 <div class="field"><label class="label">ตำแหน่ง</label><input id="receiverPosition" class="input" value="ตัวแทนผู้มีอำนาจลงนาม"></div>
                 <div class="sig-wrap"><canvas id="receiverSig" class="signature"></canvas></div>
-                <div class="toolbar" style="margin-top:8px"><button class="btn btn-ghost btn-sm" onclick="clearSignature('receiver')">ล้างลายเซ็น</button></div>
+                <div class="toolbar" style="margin-top:8px"><button type="button" class="btn btn-primary btn-sm" id="receiverSigLock" onclick="toggleSignature('receiver')">✍️ เซ็น</button><button type="button" class="btn btn-ghost btn-sm" onclick="undoSignature('receiver')">↶ ย้อนกลับ</button><button class="btn btn-ghost btn-sm" onclick="clearSignature('receiver')">ล้างลายเซ็น</button></div>
               </div>
             </div>
           </div>
@@ -779,6 +780,10 @@ function openDocument(id){
   current=structuredClone(d); loadCurrentToForm(); showEditor()
 }
 function loadCurrentToForm(){
+  ['senderSig','receiverSig'].forEach(id=>{
+    sigHistory[id]=[];
+    const c=document.getElementById(id); c.getContext('2d').clearRect(0,0,c.width,c.height);
+  });
   const ids=['docTitle','projectName','customerName','branchName','poRef','docDate','startDate','endDate','workDetail',
              'senderName','senderPosition','receiverName','receiverPosition'];
   ids.forEach(id=>document.getElementById(id).value=current[id]||'');
@@ -796,6 +801,7 @@ function collectForm(){
   document.getElementById('editorTitle').textContent=current.projectName||'สร้างเอกสารใหม่';
 }
 function showEditor(){
+  setSignatureLock('sender',false); setSignatureLock('receiver',false);
   document.getElementById('dashboardPage').classList.add('hidden');
   document.getElementById('previewPage').classList.add('hidden');
   document.getElementById('editorPage').classList.remove('hidden');
@@ -1179,6 +1185,23 @@ function markCompleted(){
   renderSummary();scheduleSave()
 }
 
+const sigHistory={senderSig:[],receiverSig:[]};
+function setSignatureLock(which,unlocked){
+  document.getElementById(which+'Sig').classList.toggle('unlocked',unlocked);
+  document.getElementById(which+'SigLock').textContent=unlocked?'✓ เสร็จ (ล็อก)':'✍️ เซ็น';
+}
+function toggleSignature(which){
+  setSignatureLock(which,!document.getElementById(which+'Sig').classList.contains('unlocked'));
+}
+function undoSignature(which){
+  const id=which+'Sig', key=which+'Signature';
+  if(!current||!sigHistory[id].length)return;
+  const c=document.getElementById(id);
+  current[key]=sigHistory[id].pop();
+  c.getContext('2d').clearRect(0,0,c.width,c.height);
+  redrawSignature(id,current[key]);
+  scheduleSave();
+}
 function setupSignature(canvasId,key){
   const c=document.getElementById(canvasId), ctx=c.getContext('2d');
   let drawing=false,last=null;
@@ -1186,14 +1209,17 @@ function setupSignature(canvasId,key){
     const r=c.getBoundingClientRect(), t=e.touches?e.touches[0]:e;
     return {x:(t.clientX-r.left)*(c.width/r.width), y:(t.clientY-r.top)*(c.height/r.height)}
   };
-  const start=e=>{drawing=true;last=pos(e);e.preventDefault()};
+  const start=e=>{
+    if(!c.classList.contains('unlocked'))return;
+    sigHistory[canvasId].push(current?current[key]||'':'');
+    drawing=true;last=pos(e);e.preventDefault()};
   const move=e=>{
     if(!drawing)return; const p=pos(e); ctx.lineWidth=2.2;ctx.lineCap='round';ctx.strokeStyle='#0b2450';
     ctx.beginPath();ctx.moveTo(last.x,last.y);ctx.lineTo(p.x,p.y);ctx.stroke();last=p;e.preventDefault()
   };
   const end=()=>{if(!drawing)return;drawing=false;if(current){current[key]=c.toDataURL('image/png');scheduleSave()}}
   c.addEventListener('mousedown',start);c.addEventListener('mousemove',move);window.addEventListener('mouseup',end);
-  c.addEventListener('touchstart',start,{passive:false});c.addEventListener('touchmove',move,{passive:false});c.addEventListener('touchend',end)
+  c.addEventListener('touchstart',start,{passive:false});c.addEventListener('touchmove',move,{passive:false});c.addEventListener('touchend',end);c.addEventListener('touchcancel',end)
 }
 function resizeSignatureCanvas(id){
   const c=document.getElementById(id), r=c.getBoundingClientRect(), old=c.toDataURL();
@@ -1205,7 +1231,10 @@ function redrawSignature(id,data){
 }
 function clearSignature(which){
   const id=which==='sender'?'senderSig':'receiverSig', key=which==='sender'?'senderSignature':'receiverSignature';
-  const c=document.getElementById(id);c.getContext('2d').clearRect(0,0,c.width,c.height);current[key]='';scheduleSave()
+  const c=document.getElementById(id);
+  if(!current[key]||!confirm('ล้างลายเซ็นนี้ใช่ไหม?'))return;
+  sigHistory[id].push(current[key]);
+  c.getContext('2d').clearRect(0,0,c.width,c.height);current[key]='';scheduleSave()
 }
 
 async function showPreview(){
