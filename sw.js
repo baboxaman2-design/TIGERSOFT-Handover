@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tigersoft-handover-v14';
+const CACHE_NAME = 'tigersoft-handover-v15';
 const CORE = [
   './',
   './index.html',
@@ -12,6 +12,7 @@ const CORE = [
 ];
 
 const REMOTE_FONTS = [
+  'https://cdn.jsdelivr.net/npm/heic-to@1.6.7/dist/iife/heic-to.js', // ตัวแปลง HEIC (เก็บไว้ใช้ออฟไลน์)
   'https://raw.githubusercontent.com/SarabunConsortium/TH-Sarabun-PSK/master/THSarabunPSK%20Regular.ttf',
   'https://raw.githubusercontent.com/tokotype/PlusJakartaSans/master/fonts/ttf/PlusJakartaSans-Regular.ttf'
 ];

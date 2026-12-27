@@ -851,9 +851,31 @@ async function handlePhotos(fileList){
   }
   document.getElementById('cameraInput').value='';
   document.getElementById('galleryInput').value='';
-  if(failed.length)alert('เพิ่มรูปไม่สำเร็จ:\n'+failed.join('\n')+'\n\nลองแคปหน้าจอรูปนั้นแล้วเลือกใหม่ หรือบันทึกเป็น JPG ก่อน');
+  if(failed.length)alert('เพิ่มรูปไม่สำเร็จ:\n'+failed.join('\n')+'\n\nถ้าเป็นไฟล์ HEIC ให้เชื่อมต่ออินเทอร์เน็ตแล้วลองใหม่ หรือแคปหน้าจอรูปนั้นแล้วเลือกแทน');
+}
+let heicLoading=null;
+function ensureHeicConverter(){
+  if(window.HeicTo)return Promise.resolve();
+  if(heicLoading)return heicLoading;
+  heicLoading=new Promise((resolve,reject)=>{
+    const s=document.createElement('script');
+    s.src='https://cdn.jsdelivr.net/npm/heic-to@1.6.7/dist/iife/heic-to.js';
+    s.onload=()=>resolve();
+    s.onerror=()=>{heicLoading=null;s.remove();reject(new Error('โหลดตัวแปลง HEIC ไม่สำเร็จ'))};
+    document.head.appendChild(s);
+  });
+  return heicLoading;
 }
 async function compressImage(file,maxEdge=1600,quality=.82){
+  // ไฟล์ HEIC/HEIF: แปลงเป็น JPG ก่อน ถ้าเบราว์เซอร์เปิดเองไม่ได้
+  if(/\.(heic|heif)$/i.test(file.name||'') || /hei[cf]/i.test(file.type||'')){
+    let readable=true;
+    try{ (await createImageBitmap(file)).close(); }catch(e){ readable=false; }
+    if(!readable){
+      await ensureHeicConverter();
+      file=await HeicTo({blob:file,type:'image/jpeg',quality:.92});
+    }
+  }
   const url=URL.createObjectURL(file);
   let source=null;
   try{
