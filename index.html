@@ -837,31 +837,47 @@ function openLocationSheet(index=null){
   document.getElementById('locationModal').classList.remove('hidden')
 }
 function closeLocationSheet(){document.getElementById('locationModal').classList.add('hidden')}
-async function handlePhotos(files){
+async function handlePhotos(fileList){
+  const files=[...fileList], failed=[];
   for(const file of files){
-    const data=await compressImage(file,1600,.82);
-    modalPhotos.push({id:uid(),data,caption:''})
+    try{
+      const data=await compressImage(file,1600,.82);
+      modalPhotos.push({id:uid(),data,caption:''});
+      renderModalPhotos();
+    }catch(err){
+      console.warn('Photo:',file.name,file.type,file.size,err);
+      failed.push(`${file.name||'รูปภาพ'} (${(file.size/1048576).toFixed(1)} MB)`);
+    }
   }
-  renderModalPhotos();
   document.getElementById('cameraInput').value='';
   document.getElementById('galleryInput').value='';
+  if(failed.length)alert('เพิ่มรูปไม่สำเร็จ:\n'+failed.join('\n')+'\n\nลองแคปหน้าจอรูปนั้นแล้วเลือกใหม่ หรือบันทึกเป็น JPG ก่อน');
 }
-function compressImage(file,maxEdge=1600,quality=.82){
-  return new Promise((resolve,reject)=>{
-    const r=new FileReader();
-    r.onload=()=>{
+async function compressImage(file,maxEdge=1600,quality=.82){
+  const url=URL.createObjectURL(file);
+  let source=null;
+  try{
+    try{
       const img=new Image();
-      img.onload=()=>{
-        let w=img.width,h=img.height;
-        const scale=Math.min(1,maxEdge/Math.max(w,h)); w=Math.round(w*scale); h=Math.round(h*scale);
-        const c=document.createElement('canvas'); c.width=w;c.height=h;
-        c.getContext('2d').drawImage(img,0,0,w,h);
-        resolve(c.toDataURL('image/jpeg',quality));
-      };
-      img.onerror=reject; img.src=r.result;
-    };
-    r.onerror=reject; r.readAsDataURL(file)
-  })
+      img.src=url;
+      await img.decode();
+      source=img;
+    }catch(e){
+      // รูปใหญ่มากบางเครื่อง decode แบบเต็มไม่ได้ ให้ย่อตั้งแต่ตอนอ่านไฟล์
+      source=await createImageBitmap(file,{resizeWidth:maxEdge,resizeQuality:'high',imageOrientation:'from-image'});
+    }
+    const scale=Math.min(1,maxEdge/Math.max(source.width,source.height));
+    const c=document.createElement('canvas');
+    c.width=Math.round(source.width*scale); c.height=Math.round(source.height*scale);
+    c.getContext('2d').drawImage(source,0,0,c.width,c.height);
+    const data=c.toDataURL('image/jpeg',quality);
+    c.width=c.height=0;
+    if(!data.startsWith('data:image/jpeg'))throw new Error('ย่อรูปไม่สำเร็จ');
+    return data;
+  }finally{
+    if(source&&source.close)source.close();
+    URL.revokeObjectURL(url);
+  }
 }
 function renderModalPhotos(){
   const el=document.getElementById('modalPhotoGrid');
